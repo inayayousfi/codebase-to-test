@@ -8,10 +8,10 @@ import subprocess
 import sys
 
 
-TOOL_ROOT = Path(__file__).resolve().parent
-TOOL_BUILD_DIR = TOOL_ROOT / "build"
-TOOL_INCLUDE_DIR = TOOL_ROOT / "include"
-TOOL_COMMON_FLAGS = [
+ROOT = Path(__file__).resolve().parent
+BUILD_DIR = ROOT / "build"
+INCLUDE_DIR = ROOT / "include"
+COMMON_FLAGS = [
     "-std=c23",
     "-Wall",
     "-Wextra",
@@ -23,84 +23,77 @@ TOOL_COMMON_FLAGS = [
     "-Wstrict-prototypes",
     "-Wmissing-prototypes",
 ]
-TOOL_PROGRAM_SOURCES = [
-    TOOL_ROOT / "src" / "kv.c",
-    TOOL_ROOT / "src" / "command.c",
-    TOOL_ROOT / "src" / "main.c",
-]
-TOOL_TESTS = {
-    "kv_test": [TOOL_ROOT / "tests" / "kv_test.c", TOOL_ROOT / "src" / "kv.c"],
-    "command_test": [
-        TOOL_ROOT / "tests" / "command_test.c",
-        TOOL_ROOT / "src" / "command.c",
-    ],
-    "process_test": [TOOL_ROOT / "tests" / "process_test.c"],
-}
+PROGRAM_SOURCES = [ROOT / "src" / "kv.c", ROOT / "src" / "main.c"]
 
 
-def tool_run_command(arguments, *, environment=None):
-    subprocess.run(arguments, cwd=TOOL_ROOT, env=environment, check=True)
+def run_command(arguments, *, environment=None):
+    subprocess.run(arguments, cwd=ROOT, env=environment, check=True)
 
 
-def tool_compile(output, sources, *, sanitized=False):
-    arguments = ["gcc", *TOOL_COMMON_FLAGS, f"-I{TOOL_INCLUDE_DIR}"]
+def compile_program(output, sources, *, sanitized=False):
+    arguments = ["gcc", *COMMON_FLAGS, f"-I{INCLUDE_DIR}"]
     if sanitized:
         arguments.extend(
-            [
-                "-O1",
-                "-g",
-                "-fno-omit-frame-pointer",
-                "-fsanitize=address,undefined",
-            ]
+            ["-O1", "-g", "-fno-omit-frame-pointer", "-fsanitize=address,undefined"]
         )
     else:
         arguments.extend(["-O2", "-g"])
 
     arguments.extend(str(source) for source in sources)
     arguments.extend(["-o", str(output)])
-    tool_run_command(arguments)
+    run_command(arguments)
 
 
-def tool_build(*, sanitized=False):
-    TOOL_BUILD_DIR.mkdir(exist_ok=True)
+def build(*, sanitized=False):
+    BUILD_DIR.mkdir(exist_ok=True)
     suffix = "-sanitized" if sanitized else ""
-    executable = TOOL_BUILD_DIR / f"kv{suffix}"
-    tool_compile(executable, TOOL_PROGRAM_SOURCES, sanitized=sanitized)
+    executable = BUILD_DIR / f"kv{suffix}"
+    compile_program(executable, PROGRAM_SOURCES, sanitized=sanitized)
     return executable
 
 
-def tool_test():
+def test():
     for sanitized in (False, True):
-        executable = tool_build(sanitized=sanitized)
+        executable = build(sanitized=sanitized)
         suffix = "-sanitized" if sanitized else ""
+        store_test = BUILD_DIR / f"kv-test{suffix}"
+        compile_program(
+            store_test,
+            [ROOT / "tests" / "kv_test.c", ROOT / "src" / "kv.c"],
+            sanitized=sanitized,
+        )
+
         environment = os.environ.copy()
         if sanitized:
             environment["ASAN_OPTIONS"] = "detect_leaks=1:halt_on_error=1"
             environment["UBSAN_OPTIONS"] = "halt_on_error=1"
 
-        for name, sources in TOOL_TESTS.items():
-            test_executable = TOOL_BUILD_DIR / f"{name}{suffix}"
-            tool_compile(test_executable, sources, sanitized=sanitized)
-            arguments = [str(test_executable)]
-            if name == "process_test":
-                arguments.append(str(executable))
-            tool_run_command(arguments, environment=environment)
+        run_command([str(store_test)], environment=environment)
+        run_command(
+            [
+                sys.executable,
+                str(ROOT / "tests" / "cli_test.py"),
+                str(executable),
+                str(Path(__file__).resolve()),
+            ],
+            environment=environment,
+        )
 
 
-def tool_read_response(process):
+def read_response(process):
     response = process.stdout.readline()
     if response == "":
         raise RuntimeError("kv exited before sending a response")
     return response.rstrip("\n")
 
 
-def tool_send(process, command):
+def send(process, command):
     process.stdin.write(f"{command}\n")
     process.stdin.flush()
-    return tool_read_response(process)
+    return read_response(process)
 
 
-def tool_stop(process):
+def stop(process):
     if process.poll() is None:
         process.terminate()
     try:
@@ -110,28 +103,31 @@ def tool_stop(process):
         process.wait()
 
 
-def tool_seed(process, seed_path):
-    with seed_path.open(encoding="utf-8") as seed_file:
-        for seed_line in seed_file:
-            command = seed_line.rstrip("\r\n")
-            if not command.strip():
-                continue
-
-            response = tool_send(process, command)
-            if response == "OK" or response.startswith("VALUE "):
-                continue
-
-            print(response)
-            tool_stop(process)
-            return False
+def seed(process, commands):
+    for command in commands:
+        response = send(process, command)
+        if response == "OK" or response.startswith("VALUE "):
+            continue
+        print(response)
+        return False
     return True
 
 
-def tool_run(seed_path=None):
-    executable = tool_build()
+def run(seed_path=None):
+    commands = []
+    if seed_path is not None:
+        try:
+            commands = [
+                line for line in seed_path.read_text(encoding="utf-8").splitlines() if line.strip()
+            ]
+        except (OSError, UnicodeError) as error:
+            print(f"tool.py: cannot read seed file: {error}", file=sys.stderr)
+            return 1
+
+    executable = build()
     process = subprocess.Popen(
         [str(executable)],
-        cwd=TOOL_ROOT,
+        cwd=ROOT,
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         text=True,
@@ -139,7 +135,7 @@ def tool_run(seed_path=None):
     )
 
     try:
-        if seed_path is not None and not tool_seed(process, seed_path):
+        if not seed(process, commands):
             return 1
 
         while process.poll() is None:
@@ -152,7 +148,7 @@ def tool_run(seed_path=None):
             if not command.strip():
                 continue
 
-            response = tool_send(process, command)
+            response = send(process, command)
             print(response)
             if response == "BYE":
                 break
@@ -160,15 +156,17 @@ def tool_run(seed_path=None):
         return process.wait()
     except (KeyboardInterrupt, BrokenPipeError, RuntimeError) as error:
         print(f"tool.py: {error}", file=sys.stderr)
-        tool_stop(process)
         return 1
+    finally:
+        if process.poll() is None:
+            stop(process)
 
 
-def tool_clean():
-    shutil.rmtree(TOOL_BUILD_DIR, ignore_errors=True)
+def clean():
+    shutil.rmtree(BUILD_DIR, ignore_errors=True)
 
 
-def tool_main():
+def main():
     parser = argparse.ArgumentParser()
     subparsers = parser.add_subparsers(dest="command", required=True)
     subparsers.add_parser("build")
@@ -179,17 +177,17 @@ def tool_main():
     arguments = parser.parse_args()
 
     if arguments.command == "build":
-        tool_build()
+        build()
         return 0
     if arguments.command == "test":
-        tool_test()
+        test()
         return 0
     if arguments.command == "run":
-        return tool_run(arguments.seed)
+        return run(arguments.seed)
 
-    tool_clean()
+    clean()
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(tool_main())
+    raise SystemExit(main())

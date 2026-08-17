@@ -11,7 +11,9 @@
 
 Command names are case-insensitive.
 
-Errors use `ERROR REASON`. Possible reasons are `unknown command`, `wrong number of arguments`, `invalid input`, `out of memory`, `key exists`, and `store full`.
+Commands may contain at most 4095 bytes before the newline.
+
+Errors use `ERROR REASON`. Possible reasons are `unknown command`, `wrong number of arguments`, `invalid input`, `input too long`, `out of memory`, `key exists`, and `store full`.
 
 ## Build and test
 
@@ -20,7 +22,7 @@ python3 tool.py build
 python3 tool.py test
 ```
 
-The test command runs the C behavior tests normally, then repeats them with AddressSanitizer and UndefinedBehaviorSanitizer.
+The test command runs C store tests and Python CLI tests normally, then repeats them against sanitizer builds.
 
 ## Run
 

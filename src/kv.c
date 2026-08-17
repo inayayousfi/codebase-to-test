@@ -4,88 +4,89 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define KV_CAPACITY 256U
-
 static_assert((KV_CAPACITY & (KV_CAPACITY - 1U)) == 0U);
 
-enum kv_entry_state {
-    KV_ENTRY_EMPTY,
-    KV_ENTRY_OCCUPIED,
-    KV_ENTRY_DELETED,
+enum entry_state {
+    ENTRY_EMPTY,
+    ENTRY_OCCUPIED,
+    ENTRY_DELETED,
 };
 
-struct kv_entry {
-    enum kv_entry_state kv_entry_state;
-    char *kv_entry_key;
-    char *kv_entry_value;
+struct entry {
+    enum entry_state state;
+    char *key;
+    char *value;
 };
 
 struct kv_store {
-    struct kv_entry kv_store_entries[KV_CAPACITY];
+    struct entry entries[KV_CAPACITY];
 };
 
-enum kv_probe_state {
-    KV_PROBE_FOUND,
-    KV_PROBE_AVAILABLE,
-    KV_PROBE_FULL,
+enum probe_state {
+    PROBE_FOUND,
+    PROBE_AVAILABLE,
+    PROBE_FULL,
 };
 
-struct kv_probe {
-    enum kv_probe_state kv_probe_state;
-    size_t kv_probe_index;
+struct probe {
+    enum probe_state state;
+    size_t index;
 };
 
-static uint64_t kv_hash(const char *kv_key)
+static char *copy_string(const char *source)
 {
-    const unsigned char *kv_byte = (const unsigned char *)kv_key;
-    uint64_t kv_hash_value = UINT64_C(14695981039346656037);
+    size_t size = strlen(source) + 1U;
+    char *copy = malloc(size);
 
-    while (*kv_byte != '\0') {
-        kv_hash_value ^= *kv_byte;
-        kv_hash_value *= UINT64_C(1099511628211);
-        ++kv_byte;
+    if (copy != NULL) {
+        memcpy(copy, source, size);
     }
-
-    return kv_hash_value;
+    return copy;
 }
 
-static struct kv_probe kv_probe(
-    const struct kv_store *kv_store,
-    const char *kv_key
-)
+static uint64_t hash(const char *key)
 {
-    const size_t kv_missing_index = KV_CAPACITY;
-    const size_t kv_start = (size_t)(kv_hash(kv_key) & (KV_CAPACITY - 1U));
-    size_t kv_first_deleted = kv_missing_index;
+    const unsigned char *byte = (const unsigned char *)key;
+    uint64_t value = UINT64_C(14695981039346656037);
 
-    for (size_t kv_offset = 0U; kv_offset < KV_CAPACITY; ++kv_offset) {
-        const size_t kv_index = (kv_start + kv_offset) & (KV_CAPACITY - 1U);
-        const struct kv_entry *kv_entry = &kv_store->kv_store_entries[kv_index];
+    while (*byte != '\0') {
+        value ^= *byte++;
+        value *= UINT64_C(1099511628211);
+    }
+    return value;
+}
 
-        if (kv_entry->kv_entry_state == KV_ENTRY_OCCUPIED) {
-            if (strcmp(kv_entry->kv_entry_key, kv_key) == 0) {
-                return (struct kv_probe){KV_PROBE_FOUND, kv_index};
+static struct probe probe(const struct kv_store *store, const char *key)
+{
+    size_t first_deleted = KV_CAPACITY;
+    size_t start = (size_t)(hash(key) & (KV_CAPACITY - 1U));
+
+    for (size_t offset = 0U; offset < KV_CAPACITY; ++offset) {
+        size_t index = (start + offset) & (KV_CAPACITY - 1U);
+        const struct entry *entry = &store->entries[index];
+
+        if (entry->state == ENTRY_OCCUPIED) {
+            if (strcmp(entry->key, key) == 0) {
+                return (struct probe){PROBE_FOUND, index};
             }
             continue;
         }
 
-        if (kv_entry->kv_entry_state == KV_ENTRY_DELETED) {
-            if (kv_first_deleted == kv_missing_index) {
-                kv_first_deleted = kv_index;
+        if (entry->state == ENTRY_DELETED) {
+            if (first_deleted == KV_CAPACITY) {
+                first_deleted = index;
             }
             continue;
         }
 
-        if (kv_first_deleted != kv_missing_index) {
-            return (struct kv_probe){KV_PROBE_AVAILABLE, kv_first_deleted};
-        }
-        return (struct kv_probe){KV_PROBE_AVAILABLE, kv_index};
+        index = first_deleted == KV_CAPACITY ? index : first_deleted;
+        return (struct probe){PROBE_AVAILABLE, index};
     }
 
-    if (kv_first_deleted != kv_missing_index) {
-        return (struct kv_probe){KV_PROBE_AVAILABLE, kv_first_deleted};
+    if (first_deleted != KV_CAPACITY) {
+        return (struct probe){PROBE_AVAILABLE, first_deleted};
     }
-    return (struct kv_probe){KV_PROBE_FULL, 0U};
+    return (struct probe){PROBE_FULL, 0U};
 }
 
 struct kv_store *kv_store_create(void)
@@ -93,95 +94,100 @@ struct kv_store *kv_store_create(void)
     return calloc(1U, sizeof(struct kv_store));
 }
 
-void kv_store_destroy(struct kv_store *kv_store)
+void kv_store_destroy(struct kv_store *store)
 {
-    if (kv_store == NULL) {
+    if (store == NULL) {
         return;
     }
 
-    for (size_t kv_index = 0U; kv_index < KV_CAPACITY; ++kv_index) {
-        struct kv_entry *kv_entry = &kv_store->kv_store_entries[kv_index];
-
-        if (kv_entry->kv_entry_state == KV_ENTRY_OCCUPIED) {
-            free(kv_entry->kv_entry_key);
-            free(kv_entry->kv_entry_value);
+    for (size_t index = 0U; index < KV_CAPACITY; ++index) {
+        struct entry *entry = &store->entries[index];
+        if (entry->state == ENTRY_OCCUPIED) {
+            free(entry->key);
+            free(entry->value);
         }
     }
-
-    free(kv_store);
+    free(store);
 }
 
 enum kv_status kv_store_set(
-    struct kv_store *kv_store,
-    char *kv_key,
-    char *kv_value
+    struct kv_store *store,
+    const char *key,
+    const char *value
 )
 {
     if (
-        kv_store == NULL || kv_key == NULL || kv_value == NULL ||
-        kv_key[0] == '\0' || kv_value[0] == '\0'
+        store == NULL || key == NULL || value == NULL ||
+        key[0] == '\0' || value[0] == '\0'
     ) {
         return KV_STATUS_INVALID;
     }
 
-    const struct kv_probe kv_result = kv_probe(kv_store, kv_key);
-    if (kv_result.kv_probe_state == KV_PROBE_FOUND) {
+    struct probe result = probe(store, key);
+    if (result.state == PROBE_FOUND) {
         return KV_STATUS_EXISTS;
     }
-    if (kv_result.kv_probe_state == KV_PROBE_FULL) {
+    if (result.state == PROBE_FULL) {
         return KV_STATUS_FULL;
     }
 
-    struct kv_entry *kv_entry = &kv_store->kv_store_entries[kv_result.kv_probe_index];
-    kv_entry->kv_entry_key = kv_key;
-    kv_entry->kv_entry_value = kv_value;
-    kv_entry->kv_entry_state = KV_ENTRY_OCCUPIED;
+    char *key_copy = copy_string(key);
+    if (key_copy == NULL) {
+        return KV_STATUS_NO_MEMORY;
+    }
+    char *value_copy = copy_string(value);
+    if (value_copy == NULL) {
+        free(key_copy);
+        return KV_STATUS_NO_MEMORY;
+    }
+
+    struct entry *entry = &store->entries[result.index];
+    entry->key = key_copy;
+    entry->value = value_copy;
+    entry->state = ENTRY_OCCUPIED;
     return KV_STATUS_OK;
 }
 
 enum kv_status kv_store_get(
-    const struct kv_store *kv_store,
-    const char *kv_key,
-    const char **kv_value
+    const struct kv_store *store,
+    const char *key,
+    const char **value
 )
 {
-    if (kv_value == NULL) {
+    if (value == NULL) {
         return KV_STATUS_INVALID;
     }
-    *kv_value = NULL;
+    *value = NULL;
 
-    if (kv_store == NULL || kv_key == NULL || kv_key[0] == '\0') {
+    if (store == NULL || key == NULL || key[0] == '\0') {
         return KV_STATUS_INVALID;
     }
 
-    const struct kv_probe kv_result = kv_probe(kv_store, kv_key);
-    if (kv_result.kv_probe_state != KV_PROBE_FOUND) {
+    struct probe result = probe(store, key);
+    if (result.state != PROBE_FOUND) {
         return KV_STATUS_NOT_FOUND;
     }
 
-    *kv_value = kv_store->kv_store_entries[kv_result.kv_probe_index].kv_entry_value;
+    *value = store->entries[result.index].value;
     return KV_STATUS_OK;
 }
 
-enum kv_status kv_store_delete(
-    struct kv_store *kv_store,
-    const char *kv_key
-)
+enum kv_status kv_store_delete(struct kv_store *store, const char *key)
 {
-    if (kv_store == NULL || kv_key == NULL || kv_key[0] == '\0') {
+    if (store == NULL || key == NULL || key[0] == '\0') {
         return KV_STATUS_INVALID;
     }
 
-    const struct kv_probe kv_result = kv_probe(kv_store, kv_key);
-    if (kv_result.kv_probe_state != KV_PROBE_FOUND) {
+    struct probe result = probe(store, key);
+    if (result.state != PROBE_FOUND) {
         return KV_STATUS_NOT_FOUND;
     }
 
-    struct kv_entry *kv_entry = &kv_store->kv_store_entries[kv_result.kv_probe_index];
-    free(kv_entry->kv_entry_key);
-    free(kv_entry->kv_entry_value);
-    kv_entry->kv_entry_key = NULL;
-    kv_entry->kv_entry_value = NULL;
-    kv_entry->kv_entry_state = KV_ENTRY_DELETED;
+    struct entry *entry = &store->entries[result.index];
+    free(entry->key);
+    free(entry->value);
+    entry->key = NULL;
+    entry->value = NULL;
+    entry->state = ENTRY_DELETED;
     return KV_STATUS_OK;
 }

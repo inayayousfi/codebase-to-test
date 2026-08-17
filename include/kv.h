@@ -1,12 +1,15 @@
 #ifndef KV_H
 #define KV_H
 
+#define KV_CAPACITY 256U
+
 enum kv_status {
     KV_STATUS_OK,
     KV_STATUS_NOT_FOUND,
     KV_STATUS_EXISTS,
     KV_STATUS_FULL,
     KV_STATUS_INVALID,
+    KV_STATUS_NO_MEMORY,
 };
 
 struct kv_store;
@@ -14,11 +17,11 @@ struct kv_store;
 struct kv_store *kv_store_create(void);
 void kv_store_destroy(struct kv_store *kv_store);
 
-/* On success, the store takes ownership of both strings. */
+/* The store copies both strings on success. */
 enum kv_status kv_store_set(
     struct kv_store *kv_store,
-    char *kv_key,
-    char *kv_value
+    const char *kv_key,
+    const char *kv_value
 );
 
 /* The returned value remains valid until the store changes or is destroyed. */
