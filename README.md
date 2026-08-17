@@ -6,6 +6,7 @@
 
 - `SET KEY VALUE` stores a new key. It returns `ERROR key exists` when the key already exists.
 - `GET KEY` returns `VALUE VALUE` or `NOT FOUND`.
+- `MGET KEY...` returns each lookup result followed by `END`.
 - `DELETE KEY` returns `OK` or `NOT FOUND`.
 - `EXIT` returns `BYE` and stops the process.
 

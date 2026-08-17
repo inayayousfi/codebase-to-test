@@ -37,6 +37,11 @@ def test_case_and_errors(executable):
     ]
 
 
+def test_mget(executable):
+    output = run(executable, "SET a one\nSET b two\nMGET a missing b\nEXIT\n")
+    assert output == ["OK", "OK", "VALUE one", "NOT FOUND", "VALUE two", "END", "BYE"]
+
+
 def test_arities_and_blank_lines(executable):
     commands = "\nSET key\nSET key value extra\nGET\nGET key extra\nDELETE\nDELETE key extra\nEXIT now\nEXIT\n"
     output = run(executable, commands)
@@ -82,6 +87,7 @@ def main():
 
     test_commands(sys.argv[1])
     test_case_and_errors(sys.argv[1])
+    test_mget(sys.argv[1])
     test_arities_and_blank_lines(sys.argv[1])
     test_embedded_nul(sys.argv[1])
     test_line_limit(sys.argv[1])

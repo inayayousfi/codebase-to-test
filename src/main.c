@@ -6,7 +6,7 @@
 #include <string.h>
 
 #define LINE_CAPACITY 4096U
-#define WORD_CAPACITY 3U
+#define WORD_CAPACITY 64U
 
 enum line_status {
     LINE_OK,
@@ -103,88 +103,148 @@ static enum line_status read_line(char line[LINE_CAPACITY])
     return LINE_OK;
 }
 
-static void print_response(const char *response)
+static void print_response(FILE *output, const char *response)
 {
-    puts(response);
-    fflush(stdout);
+    fprintf(output, "%s\n", response);
+    fflush(output);
 }
 
-static void print_store_status(enum kv_status status)
+static void print_store_status(FILE *output, enum kv_status status)
 {
     switch (status) {
     case KV_STATUS_OK:
-        print_response("OK");
+        print_response(output, "OK");
         break;
     case KV_STATUS_NOT_FOUND:
-        print_response("NOT FOUND");
+        print_response(output, "NOT FOUND");
         break;
     case KV_STATUS_EXISTS:
-        print_response("ERROR key exists");
+        print_response(output, "ERROR key exists");
         break;
     case KV_STATUS_FULL:
-        print_response("ERROR store full");
+        print_response(output, "ERROR store full");
         break;
     case KV_STATUS_INVALID:
-        print_response("ERROR invalid input");
+        print_response(output, "ERROR invalid input");
         break;
     case KV_STATUS_NO_MEMORY:
-        print_response("ERROR out of memory");
+        print_response(output, "ERROR out of memory");
         break;
     }
 }
 
-static bool execute(struct kv_store *store, size_t count, char *words[WORD_CAPACITY])
+struct command_context {
+    struct kv_store *store;
+    FILE *output;
+};
+
+typedef bool (*command_handler)(
+    struct command_context *context,
+    size_t count,
+    char **arguments
+);
+
+struct command_descriptor {
+    const char *name;
+    size_t minimum_arguments;
+    size_t maximum_arguments;
+    command_handler handler;
+};
+
+static bool handle_exit(struct command_context *context, size_t count, char **arguments)
+{
+    (void)count;
+    (void)arguments;
+    print_response(context->output, "BYE");
+    return false;
+}
+
+static bool handle_get(struct command_context *context, size_t count, char **arguments)
+{
+    (void)count;
+    const char *value = NULL;
+    enum kv_status status = kv_store_get(context->store, arguments[0], &value);
+    if (status == KV_STATUS_OK) {
+        fprintf(context->output, "VALUE %s\n", value);
+        fflush(context->output);
+    } else {
+        print_store_status(context->output, status);
+    }
+    return true;
+}
+
+static bool handle_delete(struct command_context *context, size_t count, char **arguments)
+{
+    (void)count;
+    print_store_status(context->output, kv_store_delete(context->store, arguments[0]));
+    return true;
+}
+
+static bool handle_set(struct command_context *context, size_t count, char **arguments)
+{
+    (void)count;
+    print_store_status(
+        context->output,
+        kv_store_set(context->store, arguments[0], arguments[1])
+    );
+    return true;
+}
+
+static bool handle_mget(struct command_context *context, size_t count, char **arguments)
+{
+    for (size_t index = 0U; index < count; ++index) {
+        const char *value = NULL;
+        enum kv_status status = kv_store_get(context->store, arguments[index], &value);
+        if (status == KV_STATUS_OK) {
+            fprintf(context->output, "VALUE %s\n", value);
+        } else {
+            fprintf(context->output, "NOT FOUND\n");
+        }
+    }
+    fprintf(context->output, "END\n");
+    fflush(context->output);
+    return true;
+}
+
+static const struct command_descriptor command_registry[] = {
+    {"EXIT", 0U, 0U, handle_exit},
+    {"GET", 1U, 1U, handle_get},
+    {"DELETE", 1U, 1U, handle_delete},
+    {"SET", 2U, 2U, handle_set},
+    {"MGET", 1U, WORD_CAPACITY - 1U, handle_mget},
+};
+
+static const struct command_descriptor *find_command(const char *name)
+{
+    for (size_t index = 0U; index < sizeof(command_registry) / sizeof(command_registry[0]); ++index) {
+        if (same_word(name, command_registry[index].name)) {
+            return &command_registry[index];
+        }
+    }
+    return NULL;
+}
+
+static bool execute(struct command_context *context, size_t count, char *words[WORD_CAPACITY])
 {
     if (count == 0U) {
         return true;
     }
 
-    if (same_word(words[0], "EXIT")) {
-        if (count != 1U) {
-            print_response("ERROR wrong number of arguments");
-            return true;
-        }
-        print_response("BYE");
-        return false;
-    }
-
-    if (same_word(words[0], "GET")) {
-        if (count != 2U) {
-            print_response("ERROR wrong number of arguments");
-            return true;
-        }
-
-        const char *value = NULL;
-        enum kv_status status = kv_store_get(store, words[1], &value);
-        if (status == KV_STATUS_OK) {
-            printf("VALUE %s\n", value);
-            fflush(stdout);
-        } else {
-            print_store_status(status);
-        }
+    const struct command_descriptor *descriptor = find_command(words[0]);
+    if (descriptor == NULL) {
+        print_response(context->output, "ERROR unknown command");
         return true;
     }
 
-    if (same_word(words[0], "DELETE")) {
-        if (count != 2U) {
-            print_response("ERROR wrong number of arguments");
-            return true;
-        }
-        print_store_status(kv_store_delete(store, words[1]));
+    size_t argument_count = count - 1U;
+    if (
+        argument_count < descriptor->minimum_arguments ||
+        argument_count > descriptor->maximum_arguments
+    ) {
+        print_response(context->output, "ERROR wrong number of arguments");
         return true;
     }
-
-    if (same_word(words[0], "SET")) {
-        if (count != 3U) {
-            print_response("ERROR wrong number of arguments");
-            return true;
-        }
-        print_store_status(kv_store_set(store, words[1], words[2]));
-        return true;
-    }
-
-    print_response("ERROR unknown command");
-    return true;
+    return descriptor->handler(context, argument_count, &words[1]);
 }
 
 int main(void)
@@ -204,11 +264,11 @@ int main(void)
             break;
         }
         if (status == LINE_INVALID) {
-            print_response("ERROR invalid input");
+            print_response(stdout, "ERROR invalid input");
             continue;
         }
         if (status == LINE_TOO_LONG) {
-            print_response("ERROR input too long");
+            print_response(stdout, "ERROR input too long");
             continue;
         }
         if (status == LINE_IO_ERROR) {
@@ -219,7 +279,8 @@ int main(void)
 
         char *words[WORD_CAPACITY];
         size_t count = split(line, words);
-        if (!execute(store, count, words)) {
+        struct command_context context = {store, stdout};
+        if (!execute(&context, count, words)) {
             break;
         }
     }

@@ -90,7 +90,14 @@ def read_response(process):
 def send(process, command):
     process.stdin.write(f"{command}\n")
     process.stdin.flush()
-    return read_response(process)
+    response = read_response(process)
+    if command.split(maxsplit=1)[0].upper() != "MGET":
+        return response
+
+    responses = [response]
+    while responses[-1] != "END":
+        responses.append(read_response(process))
+    return "\n".join(responses)
 
 
 def stop(process):
