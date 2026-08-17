@@ -14,8 +14,18 @@ enum kv_status {
 
 struct kv_store;
 
+typedef void (*kv_observer_fn)(void *context);
+
+struct kv_observer {
+    kv_observer_fn on_insert;
+    kv_observer_fn on_lookup;
+    kv_observer_fn on_delete;
+    void *context;
+};
+
 struct kv_store *kv_store_create(void);
 void kv_store_destroy(struct kv_store *kv_store);
+void kv_store_set_observer(struct kv_store *store, struct kv_observer observer);
 
 /* The store copies both strings on success. */
 enum kv_status kv_store_set(

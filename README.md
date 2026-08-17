@@ -7,6 +7,7 @@
 - `SET KEY VALUE` stores a new key. It returns `ERROR key exists` when the key already exists.
 - `GET KEY` returns `VALUE VALUE` or `NOT FOUND`.
 - `DELETE KEY` returns `OK` or `NOT FOUND`.
+- `STATS` returns current entries, capacity, and lookup count.
 - `EXIT` returns `BYE` and stops the process.
 
 Command names are case-insensitive.

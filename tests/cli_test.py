@@ -37,6 +37,22 @@ def test_case_and_errors(executable):
     ]
 
 
+def test_stats(executable):
+    output = run(
+        executable,
+        "STATS\nSET a one\nGET a\nGET missing\nDELETE a\nSTATS\nEXIT\n",
+    )
+    assert output == [
+        "STATS entries=0 capacity=256 lookups=0",
+        "OK",
+        "VALUE one",
+        "NOT FOUND",
+        "OK",
+        "STATS entries=0 capacity=256 lookups=2",
+        "BYE",
+    ]
+
+
 def test_arities_and_blank_lines(executable):
     commands = "\nSET key\nSET key value extra\nGET\nGET key extra\nDELETE\nDELETE key extra\nEXIT now\nEXIT\n"
     output = run(executable, commands)
@@ -82,6 +98,7 @@ def main():
 
     test_commands(sys.argv[1])
     test_case_and_errors(sys.argv[1])
+    test_stats(sys.argv[1])
     test_arities_and_blank_lines(sys.argv[1])
     test_embedded_nul(sys.argv[1])
     test_line_limit(sys.argv[1])

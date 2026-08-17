@@ -20,6 +20,7 @@ struct entry {
 
 struct kv_store {
     struct entry entries[KV_CAPACITY];
+    struct kv_observer observer;
 };
 
 enum probe_state {
@@ -110,6 +111,13 @@ void kv_store_destroy(struct kv_store *store)
     free(store);
 }
 
+void kv_store_set_observer(struct kv_store *store, struct kv_observer observer)
+{
+    if (store != NULL) {
+        store->observer = observer;
+    }
+}
+
 enum kv_status kv_store_set(
     struct kv_store *store,
     const char *key,
@@ -145,6 +153,9 @@ enum kv_status kv_store_set(
     entry->key = key_copy;
     entry->value = value_copy;
     entry->state = ENTRY_OCCUPIED;
+    if (store->observer.on_insert != NULL) {
+        store->observer.on_insert(store->observer.context);
+    }
     return KV_STATUS_OK;
 }
 
@@ -161,6 +172,10 @@ enum kv_status kv_store_get(
 
     if (store == NULL || key == NULL || key[0] == '\0') {
         return KV_STATUS_INVALID;
+    }
+
+    if (store->observer.on_lookup != NULL) {
+        store->observer.on_lookup(store->observer.context);
     }
 
     struct probe result = probe(store, key);
@@ -189,5 +204,8 @@ enum kv_status kv_store_delete(struct kv_store *store, const char *key)
     entry->key = NULL;
     entry->value = NULL;
     entry->state = ENTRY_DELETED;
+    if (store->observer.on_delete != NULL) {
+        store->observer.on_delete(store->observer.context);
+    }
     return KV_STATUS_OK;
 }

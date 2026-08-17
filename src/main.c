@@ -16,6 +16,32 @@ enum line_status {
     LINE_IO_ERROR,
 };
 
+struct metrics {
+    size_t entries;
+    size_t capacity;
+    size_t lookups;
+};
+
+static struct metrics global_metrics;
+
+static void record_insert(void *context)
+{
+    struct metrics *metrics = context;
+    ++metrics->entries;
+}
+
+static void record_lookup(void *context)
+{
+    struct metrics *metrics = context;
+    ++metrics->lookups;
+}
+
+static void record_delete(void *context)
+{
+    struct metrics *metrics = context;
+    --metrics->entries;
+}
+
 static bool is_space(char character)
 {
     return
@@ -183,6 +209,21 @@ static bool execute(struct kv_store *store, size_t count, char *words[WORD_CAPAC
         return true;
     }
 
+    if (same_word(words[0], "STATS")) {
+        if (count != 1U) {
+            print_response("ERROR wrong number of arguments");
+            return true;
+        }
+        printf(
+            "STATS entries=%zu capacity=%zu lookups=%zu\n",
+            global_metrics.entries,
+            global_metrics.capacity,
+            global_metrics.lookups
+        );
+        fflush(stdout);
+        return true;
+    }
+
     print_response("ERROR unknown command");
     return true;
 }
@@ -197,6 +238,12 @@ int main(void)
         fputs("kv: out of memory\n", stderr);
         return EXIT_FAILURE;
     }
+
+    global_metrics = (struct metrics){0U, KV_CAPACITY, 0U};
+    kv_store_set_observer(
+        store,
+        (struct kv_observer){record_insert, record_lookup, record_delete, &global_metrics}
+    );
 
     while (true) {
         enum line_status status = read_line(line);
