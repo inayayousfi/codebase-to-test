@@ -30,6 +30,8 @@ The test command runs C store tests and Python CLI tests normally, then repeats 
 python3 tool.py run
 ```
 
+Choose a positive power-of-two capacity with `build/kv --capacity N`.
+
 The Python runner provides the prompt. The C executable is available at `build/kv`.
 
 A seed file contains one command per line:

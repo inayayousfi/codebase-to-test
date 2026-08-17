@@ -1,6 +1,8 @@
 #include "kv.h"
 
+#include <errno.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -187,14 +189,40 @@ static bool execute(struct kv_store *store, size_t count, char *words[WORD_CAPAC
     return true;
 }
 
-int main(void)
+static struct kv_store *create_store(int argc, char **argv)
 {
-    struct kv_store *store = kv_store_create();
+    struct kv_options_builder builder;
+    struct kv_options options;
+    kv_options_builder_init(&builder);
+
+    if (argc == 3 && strcmp(argv[1], "--capacity") == 0) {
+        char *end = NULL;
+        errno = 0;
+        unsigned long long parsed = strtoull(argv[2], &end, 10);
+        if (errno != 0 || *argv[2] == '\0' || *end != '\0' || parsed > SIZE_MAX) {
+            return NULL;
+        }
+        if (kv_options_builder_set_capacity(&builder, (size_t)parsed) != KV_STATUS_OK) {
+            return NULL;
+        }
+    } else if (argc != 1) {
+        return NULL;
+    }
+
+    if (kv_options_builder_build(&builder, &options) != KV_STATUS_OK) {
+        return NULL;
+    }
+    return kv_store_create_with_options(&options);
+}
+
+int main(int argc, char **argv)
+{
+    struct kv_store *store = create_store(argc, argv);
     char line[LINE_CAPACITY];
     int result = EXIT_SUCCESS;
 
     if (store == NULL) {
-        fputs("kv: out of memory\n", stderr);
+        fputs("kv: invalid capacity or out of memory\n", stderr);
         return EXIT_FAILURE;
     }
 

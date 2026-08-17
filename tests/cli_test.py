@@ -6,9 +6,9 @@ import sys
 import tempfile
 
 
-def run(executable, commands):
+def run(executable, commands, *arguments):
     result = subprocess.run(
-        [executable],
+        [executable, *arguments],
         input=commands,
         text=True,
         capture_output=True,
@@ -61,6 +61,11 @@ def test_eof(executable):
     assert run(executable, "") == []
 
 
+def test_capacity_option(executable):
+    output = run(executable, "SET a one\nSET b two\nSET c three\nEXIT\n", "--capacity", "2")
+    assert output == ["OK", "OK", "ERROR store full", "BYE"]
+
+
 def test_missing_seed(tool):
     with tempfile.TemporaryDirectory() as directory:
         missing = Path(directory) / "missing"
@@ -86,6 +91,7 @@ def main():
     test_embedded_nul(sys.argv[1])
     test_line_limit(sys.argv[1])
     test_eof(sys.argv[1])
+    test_capacity_option(sys.argv[1])
     test_missing_seed(sys.argv[2])
 
 

@@ -102,6 +102,21 @@ static void test_capacity(void)
     kv_store_destroy(store);
 }
 
+static void test_custom_capacity(void)
+{
+    struct kv_options_builder builder;
+    struct kv_options options;
+    kv_options_builder_init(&builder);
+    assert(kv_options_builder_set_capacity(&builder, 2U) == KV_STATUS_OK);
+    assert(kv_options_builder_build(&builder, &options) == KV_STATUS_OK);
+    struct kv_store *store = kv_store_create_with_options(&options);
+    assert(store != NULL);
+    assert(kv_store_set(store, "a", "one") == KV_STATUS_OK);
+    assert(kv_store_set(store, "b", "two") == KV_STATUS_OK);
+    assert(kv_store_set(store, "c", "three") == KV_STATUS_FULL);
+    kv_store_destroy(store);
+}
+
 int main(void)
 {
     test_lifecycle();
@@ -110,4 +125,5 @@ int main(void)
     test_duplicate_and_delete();
     test_collision_survives_delete();
     test_capacity();
+    test_custom_capacity();
 }
