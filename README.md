@@ -22,7 +22,7 @@ python3 tool.py build
 python3 tool.py test
 ```
 
-The test command runs C store tests and Python CLI tests normally, then repeats them against sanitizer builds.
+The test command runs C store tests, deterministic stress tests, and Python CLI tests normally, then repeats them against sanitizer builds.
 
 ## Run
 

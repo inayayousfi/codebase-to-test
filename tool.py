@@ -57,9 +57,15 @@ def test():
         executable = build(sanitized=sanitized)
         suffix = "-sanitized" if sanitized else ""
         store_test = BUILD_DIR / f"kv-test{suffix}"
+        stress_test = BUILD_DIR / f"stress-test{suffix}"
         compile_program(
             store_test,
             [ROOT / "tests" / "kv_test.c", ROOT / "src" / "kv.c"],
+            sanitized=sanitized,
+        )
+        compile_program(
+            stress_test,
+            [ROOT / "tests" / "stress_test.c", ROOT / "src" / "kv.c"],
             sanitized=sanitized,
         )
 
@@ -69,6 +75,7 @@ def test():
             environment["UBSAN_OPTIONS"] = "halt_on_error=1"
 
         run_command([str(store_test)], environment=environment)
+        run_command([str(stress_test)], environment=environment)
         run_command(
             [
                 sys.executable,
