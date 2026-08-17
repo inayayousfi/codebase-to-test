@@ -1,6 +1,9 @@
 #ifndef KV_H
 #define KV_H
 
+#include <stdbool.h>
+#include <stddef.h>
+
 #define KV_CAPACITY 256U
 
 enum kv_status {
@@ -13,6 +16,17 @@ enum kv_status {
 };
 
 struct kv_store;
+
+typedef bool (*kv_key_predicate)(const char *key, void *context);
+typedef void (*kv_key_visitor)(const char *key, void *context);
+
+struct kv_iterator {
+    const struct kv_store *store;
+    size_t index;
+    kv_key_predicate predicate;
+    kv_key_visitor visitor;
+    void *context;
+};
 
 struct kv_store *kv_store_create(void);
 void kv_store_destroy(struct kv_store *kv_store);
@@ -35,5 +49,14 @@ enum kv_status kv_store_delete(
     struct kv_store *kv_store,
     const char *kv_key
 );
+
+struct kv_iterator kv_iterator_create(
+    const struct kv_store *store,
+    kv_key_predicate predicate,
+    kv_key_visitor visitor,
+    void *context
+);
+bool kv_iterator_next(struct kv_iterator *iterator);
+void kv_iterator_destroy(struct kv_iterator *iterator);
 
 #endif

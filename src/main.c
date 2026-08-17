@@ -133,6 +133,19 @@ static void print_store_status(enum kv_status status)
     }
 }
 
+static bool accept_key(const char *key, void *context)
+{
+    (void)key;
+    (void)context;
+    return true;
+}
+
+static void print_key(const char *key, void *context)
+{
+    FILE *output = context;
+    fprintf(output, "KEY %s\n", key);
+}
+
 static bool execute(struct kv_store *store, size_t count, char *words[WORD_CAPACITY])
 {
     if (count == 0U) {
@@ -180,6 +193,19 @@ static bool execute(struct kv_store *store, size_t count, char *words[WORD_CAPAC
             return true;
         }
         print_store_status(kv_store_set(store, words[1], words[2]));
+        return true;
+    }
+
+    if (same_word(words[0], "KEYS")) {
+        if (count != 1U) {
+            print_response("ERROR wrong number of arguments");
+            return true;
+        }
+        struct kv_iterator iterator = kv_iterator_create(store, accept_key, print_key, stdout);
+        while (kv_iterator_next(&iterator)) {
+        }
+        kv_iterator_destroy(&iterator);
+        print_response("END");
         return true;
     }
 

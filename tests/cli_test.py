@@ -37,6 +37,13 @@ def test_case_and_errors(executable):
     ]
 
 
+def test_keys(executable):
+    output = run(executable, "SET alpha one\nSET beta two\nKEYS\nEXIT\n")
+    assert output[:2] == ["OK", "OK"]
+    assert set(output[2:-2]) == {"KEY alpha", "KEY beta"}
+    assert output[-2:] == ["END", "BYE"]
+
+
 def test_arities_and_blank_lines(executable):
     commands = "\nSET key\nSET key value extra\nGET\nGET key extra\nDELETE\nDELETE key extra\nEXIT now\nEXIT\n"
     output = run(executable, commands)
@@ -82,6 +89,7 @@ def main():
 
     test_commands(sys.argv[1])
     test_case_and_errors(sys.argv[1])
+    test_keys(sys.argv[1])
     test_arities_and_blank_lines(sys.argv[1])
     test_embedded_nul(sys.argv[1])
     test_line_limit(sys.argv[1])

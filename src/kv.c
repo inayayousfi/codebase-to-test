@@ -191,3 +191,42 @@ enum kv_status kv_store_delete(struct kv_store *store, const char *key)
     entry->state = ENTRY_DELETED;
     return KV_STATUS_OK;
 }
+
+struct kv_iterator kv_iterator_create(
+    const struct kv_store *store,
+    kv_key_predicate predicate,
+    kv_key_visitor visitor,
+    void *context
+)
+{
+    return (struct kv_iterator){store, 0U, predicate, visitor, context};
+}
+
+bool kv_iterator_next(struct kv_iterator *iterator)
+{
+    if (
+        iterator == NULL || iterator->store == NULL ||
+        iterator->predicate == NULL || iterator->visitor == NULL
+    ) {
+        return false;
+    }
+
+    while (iterator->index < KV_CAPACITY) {
+        const struct entry *entry = &iterator->store->entries[iterator->index++];
+        if (
+            entry->state == ENTRY_OCCUPIED &&
+            iterator->predicate(entry->key, iterator->context)
+        ) {
+            iterator->visitor(entry->key, iterator->context);
+            return true;
+        }
+    }
+    return false;
+}
+
+void kv_iterator_destroy(struct kv_iterator *iterator)
+{
+    if (iterator != NULL) {
+        *iterator = (struct kv_iterator){0};
+    }
+}
