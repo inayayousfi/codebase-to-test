@@ -14,6 +14,14 @@ enum kv_status {
 
 struct kv_store;
 
+typedef char *(*kv_copy_value_fn)(const char *value, void *context);
+
+struct kv_rename_request {
+    const char *source;
+    const char *destination;
+    const char *source_value;
+};
+
 struct kv_store *kv_store_create(void);
 void kv_store_destroy(struct kv_store *kv_store);
 
@@ -34,6 +42,14 @@ enum kv_status kv_store_get(
 enum kv_status kv_store_delete(
     struct kv_store *kv_store,
     const char *kv_key
+);
+
+/* source_value must be the current value returned for source. */
+enum kv_status kv_store_rename(
+    struct kv_store *kv_store,
+    const struct kv_rename_request *request,
+    kv_copy_value_fn copy_value,
+    void *copy_context
 );
 
 #endif

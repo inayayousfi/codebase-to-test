@@ -133,6 +133,18 @@ static void print_store_status(enum kv_status status)
     }
 }
 
+static char *copy_rename_value(const char *value, void *context)
+{
+    (void)context;
+    size_t size = strlen(value) + 1U;
+    char *copy = malloc(size);
+
+    if (copy != NULL) {
+        memcpy(copy, value, size);
+    }
+    return copy;
+}
+
 static bool execute(struct kv_store *store, size_t count, char *words[WORD_CAPACITY])
 {
     if (count == 0U) {
@@ -180,6 +192,26 @@ static bool execute(struct kv_store *store, size_t count, char *words[WORD_CAPAC
             return true;
         }
         print_store_status(kv_store_set(store, words[1], words[2]));
+        return true;
+    }
+
+    if (same_word(words[0], "RENAME")) {
+        if (count != 3U) {
+            print_response("ERROR wrong number of arguments");
+            return true;
+        }
+
+        const char *value = NULL;
+        enum kv_status status = kv_store_get(store, words[1], &value);
+        if (status == KV_STATUS_OK) {
+            struct kv_rename_request request = {
+                .source = words[1],
+                .destination = words[2],
+                .source_value = value,
+            };
+            status = kv_store_rename(store, &request, copy_rename_value, NULL);
+        }
+        print_store_status(status);
         return true;
     }
 

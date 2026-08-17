@@ -27,6 +27,24 @@ def test_commands(executable):
     assert output == ["OK", "VALUE one", "ERROR key exists", "OK", "NOT FOUND", "BYE"]
 
 
+def test_rename(executable):
+    output = run(
+        executable,
+        "SET alpha one\nRENAME alpha beta\nGET alpha\nGET beta\n"
+        "SET gamma two\nRENAME beta gamma\nRENAME missing delta\nEXIT\n",
+    )
+    assert output == [
+        "OK",
+        "OK",
+        "NOT FOUND",
+        "VALUE one",
+        "OK",
+        "ERROR key exists",
+        "NOT FOUND",
+        "BYE",
+    ]
+
+
 def test_case_and_errors(executable):
     output = run(executable, "set alpha one\nUNKNOWN\ngEt alpha\neXiT\n")
     assert output == [
@@ -38,9 +56,9 @@ def test_case_and_errors(executable):
 
 
 def test_arities_and_blank_lines(executable):
-    commands = "\nSET key\nSET key value extra\nGET\nGET key extra\nDELETE\nDELETE key extra\nEXIT now\nEXIT\n"
+    commands = "\nSET key\nSET key value extra\nGET\nGET key extra\nDELETE\nDELETE key extra\nRENAME key\nRENAME key other extra\nEXIT now\nEXIT\n"
     output = run(executable, commands)
-    assert output == ["ERROR wrong number of arguments"] * 7 + ["BYE"]
+    assert output == ["ERROR wrong number of arguments"] * 9 + ["BYE"]
 
 
 def test_embedded_nul(executable):
@@ -81,6 +99,7 @@ def main():
         raise SystemExit("usage: cli_test.py EXECUTABLE TOOL")
 
     test_commands(sys.argv[1])
+    test_rename(sys.argv[1])
     test_case_and_errors(sys.argv[1])
     test_arities_and_blank_lines(sys.argv[1])
     test_embedded_nul(sys.argv[1])

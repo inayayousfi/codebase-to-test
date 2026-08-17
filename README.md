@@ -7,6 +7,7 @@
 - `SET KEY VALUE` stores a new key. It returns `ERROR key exists` when the key already exists.
 - `GET KEY` returns `VALUE VALUE` or `NOT FOUND`.
 - `DELETE KEY` returns `OK` or `NOT FOUND`.
+- `RENAME OLD NEW` moves a value to a new key. It returns `NOT FOUND` when the old key is missing and `ERROR key exists` when the new key exists.
 - `EXIT` returns `BYE` and stops the process.
 
 Command names are case-insensitive.

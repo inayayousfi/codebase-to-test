@@ -191,3 +191,60 @@ enum kv_status kv_store_delete(struct kv_store *store, const char *key)
     entry->state = ENTRY_DELETED;
     return KV_STATUS_OK;
 }
+
+enum kv_status kv_store_rename(
+    struct kv_store *store,
+    const struct kv_rename_request *request,
+    kv_copy_value_fn copy_value,
+    void *copy_context
+)
+{
+    if (
+        store == NULL || request == NULL || copy_value == NULL ||
+        request->source == NULL || request->destination == NULL ||
+        request->source_value == NULL || request->source[0] == '\0' ||
+        request->destination[0] == '\0' || request->source_value[0] == '\0'
+    ) {
+        return KV_STATUS_INVALID;
+    }
+
+    struct probe source = probe(store, request->source);
+    if (source.state != PROBE_FOUND) {
+        return KV_STATUS_NOT_FOUND;
+    }
+    if (store->entries[source.index].value != request->source_value) {
+        return KV_STATUS_INVALID;
+    }
+
+    struct probe destination = probe(store, request->destination);
+    if (destination.state == PROBE_FOUND) {
+        return KV_STATUS_EXISTS;
+    }
+
+    char *key_copy = copy_string(request->destination);
+    if (key_copy == NULL) {
+        return KV_STATUS_NO_MEMORY;
+    }
+    char *value_copy = copy_value(request->source_value, copy_context);
+    if (value_copy == NULL) {
+        free(key_copy);
+        return KV_STATUS_NO_MEMORY;
+    }
+
+    size_t destination_index = destination.state == PROBE_FULL
+        ? source.index
+        : destination.index;
+    struct entry *source_entry = &store->entries[source.index];
+    struct entry *destination_entry = &store->entries[destination_index];
+
+    free(source_entry->key);
+    free(source_entry->value);
+    source_entry->key = NULL;
+    source_entry->value = NULL;
+    source_entry->state = ENTRY_DELETED;
+
+    destination_entry->key = key_copy;
+    destination_entry->value = value_copy;
+    destination_entry->state = ENTRY_OCCUPIED;
+    return KV_STATUS_OK;
+}
