@@ -1,6 +1,7 @@
 #include "kv.h"
 
 #include <assert.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -117,6 +118,14 @@ static void test_custom_capacity(void)
     kv_store_destroy(store);
 }
 
+static void test_rejects_impossible_capacity(void)
+{
+    struct kv_options_builder builder;
+    kv_options_builder_init(&builder);
+    size_t impossible = SIZE_MAX - (SIZE_MAX >> 1U);
+    assert(kv_options_builder_set_capacity(&builder, impossible) == KV_STATUS_INVALID);
+}
+
 int main(void)
 {
     test_lifecycle();
@@ -126,4 +135,5 @@ int main(void)
     test_collision_survives_delete();
     test_capacity();
     test_custom_capacity();
+    test_rejects_impossible_capacity();
 }

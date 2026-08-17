@@ -44,7 +44,10 @@ static struct kv_allocator default_allocator(void)
 
 static int valid_capacity(size_t capacity)
 {
-    return capacity != 0U && (capacity & (capacity - 1U)) == 0U;
+    return
+        capacity != 0U &&
+        (capacity & (capacity - 1U)) == 0U &&
+        capacity <= SIZE_MAX / sizeof(struct entry);
 }
 
 void kv_options_builder_init(struct kv_options_builder *builder)
